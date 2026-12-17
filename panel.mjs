@@ -2,7 +2,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const fmt = value => Number.isFinite(value) ? value.toLocaleString('ko-KR') : '—';
 const pct = value => value == null ? '—' : `${Math.round(value)}%`;
 const icon = (name, extra = '') => `<i class="fa-solid ${name} ${extra}" aria-hidden="true"></i>`;
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const HOUR = 3600_000;
 // Codex Bridge 서버 플러그인 /settings가 허용하는 추론 단계 (plugins/Codex-Bridge/index.js와 맞춤)
 const SERVER_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
@@ -292,6 +292,7 @@ export function mount({ api, connect, profiles = null, target = document.body })
         drawer.querySelector('[data-cx-mini-time]').textContent = s?.checkedAt ? `${state.stale ? '마지막 성공 값 · ' : ''}조회 ${clock(s.checkedAt)}` : '';
         drawer.querySelector('[data-cx-refresh]').disabled = state.busy;
         drawer.querySelector('[data-cx-floating]').checked = floatingEnabled;
+        globalThis.SideDock?.update();
         menu.querySelector('.cx-menu-val').textContent = failed ? '조회 불가' : s?.available ? shownPeriods(main, second).map(([w, v]) => `${w} ${pct(v)}`).join(' · ') : '';
     }
     function setFloating(on) {
@@ -446,6 +447,18 @@ export function mount({ api, connect, profiles = null, target = document.body })
     const visible = () => { if (!document.hidden && (floatingEnabled || dialog.open)) refresh(); };
     document.addEventListener('visibilitychange', visible);
     const timer = setInterval(() => { if (!document.hidden && (floatingEnabled || dialog.open)) refresh(); }, 60000);
+    // Side Dock이 설치돼 있으면 잔량 카드를 보탠다. 없으면 아무 일도 하지 않는다.
+    const resetAt = window => window?.resetsAt ? window.resetsAt * 1000 : null;
+    const dockCard = { id: 'codex-usage', title: 'Codex Usage', floating: '#codex-usage-floating', open, refresh,
+        get() {
+            const { s, first, main, second, failed } = quota();
+            if (!s?.available) return { state: 'off', note: state.busy ? '연결 확인 중…' : '연결 확인이 필요합니다.' };
+            return { state: failed ? 'stale' : 'ok', checkedAt: s.checkedAt, bars: [
+                { label: '5h', left: main, reset: resetAt(first?.primary) },
+                { label: '7d', left: second, reset: resetAt(first?.secondary) }] };
+        } };
+    if (globalThis.SideDock) globalThis.SideDock.register(dockCard);
+    else document.addEventListener('side-dock-ready', () => globalThis.SideDock.register(dockCard), { once: true });
     draw(); refresh();
     return { open, refresh, destroy() { stopProfiles?.(); clearInterval(timer); document.removeEventListener('visibilitychange', visible); window.removeEventListener('resize', replace); window.visualViewport?.removeEventListener('resize', replace); dialog.remove(); floating.remove(); drawer.remove(); menu.remove(); } };
 }
